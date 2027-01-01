@@ -1,5 +1,5 @@
 // Turnstile as the Firebase App Check provider
-import { initializeAppCheck, CustomProvider } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app-check.js';
+import { initializeAppCheck, CustomProvider, getToken } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app-check.js';
 
 const SITE_KEY = '0x4AAAAAAEdl4V8hUX0FW16O';   // public Turnstile site key
 
@@ -49,7 +49,7 @@ async function turnstileToken() {
 
 export function startAppCheck(app) {
   log('started');
-  initializeAppCheck(app, {
+  const appCheck = initializeAppCheck(app, {
     provider: new CustomProvider({
       getToken: async () => {
         log('Firebase asked for a token');
@@ -71,4 +71,9 @@ export function startAppCheck(app) {
     }),
     isTokenAutoRefreshEnabled: true
   });
+
+  // ask for a token right away instead of waiting for Firebase
+  getToken(appCheck)
+    .then(() => log('token OK'))
+    .catch(e => console.error('[appcheck] no token:', e.code, e.message));
 }
