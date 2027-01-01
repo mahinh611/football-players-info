@@ -19,8 +19,12 @@ function loadTurnstile() {
   });
 }
 
+const log = (...a) => console.log('[appcheck]', ...a);
+
 async function turnstileToken() {
+  log('loading Turnstile');
   await loadTurnstile();
+  log('Turnstile loaded, rendering widget');
   // hidden unless Cloudflare needs the visitor to click
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;right:12px;bottom:90px;z-index:1000000';
@@ -32,9 +36,10 @@ async function turnstileToken() {
         sitekey: SITE_KEY,
         action: 'appcheck',
         appearance: 'interaction-only',
-        callback: resolve,
-        'error-callback': () => reject(new Error('Turnstile failed'))
+        callback: token => { log('Turnstile solved'); resolve(token); },
+        'error-callback': code => reject(new Error('Turnstile error ' + code))
       });
+      setTimeout(() => reject(new Error('Turnstile gave no answer in 30s')), 30000);
     });
   } finally {
     if (id !== undefined) window.turnstile.remove(id);
@@ -43,16 +48,25 @@ async function turnstileToken() {
 }
 
 export function startAppCheck(app) {
+  log('started');
   initializeAppCheck(app, {
     provider: new CustomProvider({
       getToken: async () => {
-        const res = await fetch('/api/appcheck', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: await turnstileToken() })
-        });
-        if (!res.ok) throw new Error('App Check failed: ' + res.status);
-        return res.json();   // { token, expireTimeMillis }
+        log('Firebase asked for a token');
+        try {
+          const token = await turnstileToken();
+          const res = await fetch('/api/appcheck', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token })
+          });
+          log('server answered', res.status);
+          if (!res.ok) throw new Error('App Check failed: ' + res.status);
+          return await res.json();   // { token, expireTimeMillis }
+        } catch (e) {
+          console.error('[appcheck]', e.message);
+          throw e;
+        }
       }
     }),
     isTokenAutoRefreshEnabled: true
